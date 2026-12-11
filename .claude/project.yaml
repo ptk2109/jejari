@@ -1,12 +1,8 @@
-# 프로젝트 manifest (스키마 초안, 확정 전)
-name: jejari
-type: app
-stage: building
+# 프로젝트 manifest. 목록·주소·type·stage는 lab 루트의 lab.yaml이 정본이다
 release: tag   # 착지 뒤 태그 + 배포판(GitHub Release, Sparkle 피드)
 version: 0.7.0
 stack: [swift, swiftui, appkit]
 platform: macos-15+
-repo: https://github.com/ptk2109/jejari
 requires:
   env: [LAB_APPLE_TEAM]   # 서명 Team ID. ~/.zshenv에 export. xcodegen generate 때 project.yml에 치환됨
 commands:
@@ -19,4 +15,4 @@ commands:
 docs:
   changelog: CHANGELOG.md
   structure: docs/구조.md
-  development: docs/개발.md   # 버전·변경 기록 형식·버전 내기 절차의 본체 (브랜치·언제 내는지는 hub 공통 규칙)
+  development: docs/개발.md   # 버전·변경 기록 형식·버전 내기 절차의 본체 (브랜치·언제 내는지는 lab 공통 규칙)
