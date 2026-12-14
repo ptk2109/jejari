@@ -24,6 +24,8 @@ final class AppState: ObservableObject {
     @Published var draftName = ""
     /// 저장 창에서 덮어쓸 기존 배치. nil이면 새 배치 (이름은 draftName)
     @Published private(set) var draftTarget: String?
+    /// 저장 창에 보여 줄 알림 (VS Code 폴더를 가를 수 없는 창 등)
+    @Published private(set) var draftNote: String?
     /// 방금 찍은 그대로. 대상을 바꿀 때마다 여기서 다시 이어받는다
     private var capturedDraft: Snapshot?
     /// 배치 관리에서 포함할 창을 다시 고르는 중인 스냅샷
@@ -112,15 +114,18 @@ final class AppState: ObservableObject {
         busy = true
         status = "창을 모으는 중…"
         draft = nil
+        draftNote = nil
         open(.save)
         // 처음 고를 대상: 마지막으로 불러온 배치, 없으면 가장 최근 저장한 배치. 하나도 없으면 새 배치
         let names = snapshotNames
         let target = names.contains(Self.lastRestoredName) ? Self.lastRestoredName : names.first
         Task.detached {
             let snapshot = WindowService.capture(name: target ?? "")
+            let note = VSCodeService.ambiguityNote(VSCodeService.ambiguousFolders(in: snapshot))
             await MainActor.run {
                 self.busy = false
                 self.status = ""
+                self.draftNote = note
                 self.capturedDraft = snapshot
                 self.selectDraftTarget(target)
             }
@@ -188,12 +193,13 @@ final class AppState: ObservableObject {
         Task.detached {
             var snapshot = WindowService.capture(name: name)
             if let old { snapshot = snapshot.inheriting(from: old) }
+            let note = VSCodeService.ambiguityNote(VSCodeService.ambiguousFolders(in: snapshot))
             let result = Result { try SnapshotStore.save(snapshot) }
             await MainActor.run {
                 self.busy = false
                 switch result {
                 case .success:
-                    self.status = "\"\(name)\" 저장: 창 \(snapshot.windows.count)개, 앱 \(snapshot.apps.count)개"
+                    self.status = "\"\(name)\" 저장: 창 \(snapshot.windows.count)개, 앱 \(snapshot.apps.count)개" + (note.map { " · \($0)" } ?? "")
                 case .failure(let error):
                     self.status = "저장 실패: \(error.localizedDescription)"
                 }

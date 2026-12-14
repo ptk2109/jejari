@@ -277,6 +277,14 @@ final class Restorer: @unchecked Sendable {
     private var chromeOpenedAtLaunch = Set<Int>()
     /// 열어 달라고 한 파일. 앱을 실행할 때 같이 열었거나, 실행 중인 앱에 나중에 열어 달라고 한 것
     private var openedDocuments = Set<String>()
+    /// 열어 달라고 한 VS Code 폴더 (`code -n`). 앱을 실행할 때 열었거나, 없는 창을 나중에 연 것
+    private var requestedFolders = Set<String>()
+
+    /// 저장 창을 다시 열 때 쓰는 파일. VS Code 폴더 창은 폴더를 열면 그 폴더의 편집기도 돌아오므로 파일로 열지 않는다
+    /// (파일을 앱에 넘기면 폴더 없는 창 하나에 모여 열린다)
+    private func documentPath(_ window: SavedWindow) -> String? {
+        VSCodeService.openableFolder(window) == nil ? window.filePath : nil
+    }
 
     /// 포함된 앱 중 꺼진 것을 뒤에서 실행한다 (앞으로 가져오지 않음)
     private func launchApps() {
@@ -301,7 +309,19 @@ final class Restorer: @unchecked Sendable {
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = false
             // 파일을 보여 주던 창이 있으면 그 파일로 실행한다. 빈 채로 띄우면 파일 열기 창부터 뜨는 앱이 있어서 (텍스트 편집기, 미리보기)
-            let documents = snapshot.includedWindows.filter { $0.bundleId == app.bundleId }.compactMap(\.filePath)
+            let appWindows = snapshot.includedWindows.filter { $0.bundleId == app.bundleId }
+            let documents = appWindows.compactMap(documentPath)
+            // VS Code 폴더 창: 폴더마다 `code -n`으로 실행한다. 그 창들만 열리고 지난 세션 창은 열리지 않는다
+            let folders = Array(Set(appWindows.compactMap(VSCodeService.openableFolder))).sorted()
+            if !folders.isEmpty {
+                let sent = VSCodeService.open(folders: folders, appPath: app.path)
+                requestedFolders.formUnion(sent)
+                progress("\(app.name) 실행 (폴더 \(sent.count)개)")
+                if !sent.isEmpty && documents.isEmpty {
+                    launchedAt[app.bundleId] = Date()
+                    continue
+                }
+            }
             if documents.isEmpty {
                 NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: app.path), configuration: configuration)
                 progress("\(app.name) 실행")
@@ -428,10 +448,11 @@ final class Restorer: @unchecked Sendable {
             + apps.map { events?.lastCreated(of: $0.processIdentifier) }).compactMap { $0 }.max() ?? .distantPast
         let settled = Date().timeIntervalSince(lastActivity) > Self.quietPeriod
         let isJetBrains = JetBrainsService.isJetBrains(bundleId)
-        let hasDocuments = left.contains { windows[$0].filePath != nil }
+        let hasDocuments = left.contains { windows[$0].filePath != nil || VSCodeService.openableFolder(windows[$0]) != nil }
         let triedAll = (state.reopened.contains(bundleId) || !live.isEmpty || bundleId == BrowserService.chrome || isJetBrains || hasDocuments)
             && left.allSatisfy { state.chromeOpened.contains($0) || windows[$0].tabURLs.isEmpty }
-            && left.allSatisfy { windows[$0].filePath.map(openedDocuments.contains) ?? true }
+            && left.allSatisfy { documentPath(windows[$0]).map(openedDocuments.contains) ?? true }
+            && left.allSatisfy { VSCodeService.openableFolder(windows[$0]).map(requestedFolders.contains) ?? true }
             && left.allSatisfy { state.projectOpened.contains($0) || !WindowMatcher.isProjectTitle(windows[$0]) }
         if settled, triedAll, blockers.isEmpty, scan.responding {
             report.missing += left.map { "\(windows[$0].appName) \"\(windows[$0].title)\" (앱을 실행했지만 이 창이 열리지 않음)" }
@@ -448,16 +469,25 @@ final class Restorer: @unchecked Sendable {
                                        hasWindows: Bool, waitingInput: Bool, responding: Bool, stable: Bool, _ state: inout Placement) {
         let isJetBrains = JetBrainsService.isJetBrains(bundleId)
         // 실행 중인 앱에서 파일을 보여 주던 창(Xcode 등)이 없으면 그 파일을 연다. 앱 다시 열기로는 시작 화면만 뜨는 앱이 있어서
-        let documents = Set(left.compactMap { windows[$0].filePath }).subtracting(openedDocuments)
+        let documents = Set(left.compactMap { documentPath(windows[$0]) }).subtracting(openedDocuments)
         if !isJetBrains, !waitingInput, stable, responding, !documents.isEmpty, let appPath = app.bundleURL?.path {
             openedDocuments.formUnion(documents)
             state.lastRequest[bundleId] = Date()
             progress("\(windows[left[0]].appName) 문서 열기: \(documents.map { ($0 as NSString).lastPathComponent }.sorted().joined(separator: ", "))")
             ExternalCommand.openInBackground(app: appPath, documents.sorted())
         }
-        // 창이 하나도 없는 앱(마지막 창을 닫은 앱 등)에 한 번 다시 열기 요청. 문서로 열 창이 있으면 그것으로 충분
+        // VS Code: 없는 폴더 창을 `code -n <폴더>`로 한꺼번에 연다. 이미 열린 폴더는 창이 더 생기지 않는다
+        let folders = Set(left.compactMap { VSCodeService.openableFolder(windows[$0]) }).subtracting(requestedFolders)
+        if !waitingInput, responding, !folders.isEmpty, let appPath = app.bundleURL?.path {
+            requestedFolders.formUnion(folders)
+            let sent = VSCodeService.open(folders: folders.sorted(), appPath: appPath)
+            state.lastRequest[bundleId] = Date()
+            progress("\(windows[left[0]].appName) 폴더 열기: \(sent.map { ($0 as NSString).lastPathComponent }.sorted().joined(separator: ", "))"
+                     + (sent.count < folders.count ? " (\(folders.count - sent.count)개는 열지 못함)" : ""))
+        }
+        // 창이 하나도 없는 앱(마지막 창을 닫은 앱 등)에 한 번 다시 열기 요청. 문서나 폴더로 열 창이 있으면 그것으로 충분 (VS Code는 빈 창이 하나 더 생긴다)
         if !hasWindows, !waitingInput, stable, !state.reopened.contains(bundleId), bundleId != BrowserService.chrome, !isJetBrains,
-           !left.contains(where: { windows[$0].filePath != nil }), let path = app.bundleURL?.path {
+           !left.contains(where: { windows[$0].filePath != nil || VSCodeService.openableFolder(windows[$0]) != nil }), let path = app.bundleURL?.path {
             state.reopened.insert(bundleId)
             state.lastRequest[bundleId] = Date()
             progress("\(windows[left[0]].appName): 창이 없어 다시 열기 요청")
@@ -499,7 +529,10 @@ final class Restorer: @unchecked Sendable {
             report.problems.append("\(appName(bundleId)): 입력을 기다리는 창 \(blockers.joined(separator: ", "))")
             if !dryRun { WindowService.running(bundleId).first?.activate() }
         }
-        for bundleId in state.unresponsive { report.problems.append("\(appName(bundleId)): 응답 없음") }
+        // 창을 다 놓은 앱은 마지막 훑기에서 잠깐 응답이 없었어도 알리지 않는다 (창을 여러 개 한꺼번에 열 때 생긴다)
+        for bundleId in state.unresponsive where pending.contains(where: { windows[$0].bundleId == bundleId }) {
+            report.problems.append("\(appName(bundleId)): 응답 없음")
+        }
         for i in pending {
             let w = windows[i]
             let running = !WindowService.running(w.bundleId).isEmpty

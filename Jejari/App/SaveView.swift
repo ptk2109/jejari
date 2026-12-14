@@ -49,6 +49,9 @@ struct SaveView: View {
                             Text("저장할 창").font(.headline)
                             Text("체크를 끈 창은 불러올 때 건드리지 않아요. 나중에 배치 관리에서 다시 켤 수 있어요.")
                                 .font(.callout).foregroundStyle(.secondary)
+                            if let note = state.draftNote {
+                                Text("⚠️ \(note)").font(.callout).foregroundStyle(.orange)
+                            }
                             WindowChecklist(snapshot: Binding(get: { state.draft ?? draft }, set: { state.draft = $0 }))
                         }
                     }
