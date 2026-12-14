@@ -66,8 +66,10 @@ extension AppState {
                                      summary: ready ? "\(id) 창 열기" : "창 여는 동작이 아직 준비되지 않음"))
         case "status":
             reload()
-            writeResult(ActionResult(action: "status", name: "", finishedAt: Date(), ok: AXIsProcessTrusted(),
-                                     summary: checks.map { "\($0.ok ? "✅" : "⚠️") \($0.title): \($0.detail)" }.joined(separator: "\n")))
+            // 첫 줄은 판과 빌드 정보 (새 빌드로 바꾼 뒤 실제로 새 코드가 도는지 이것으로 확인한다)
+            let build = ["ℹ️ \(BuildInfo.summary) · \(Bundle.main.bundlePath)"] + BuildInfo.warnings.map { "⚠️ \($0)" }
+            writeResult(ActionResult(action: "status", name: "", finishedAt: Date(), ok: AXIsProcessTrusted() && BuildInfo.warnings.isEmpty,
+                                     summary: (build + checks.map { "\($0.ok ? "✅" : "⚠️") \($0.title): \($0.detail)" }).joined(separator: "\n")))
         default:
             #if DEBUG
             if handleDebug(command, query) { return }

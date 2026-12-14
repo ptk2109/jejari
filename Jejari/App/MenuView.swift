@@ -6,6 +6,13 @@ struct MenuView: View {
     @ObservedObject private var updates = UpdateService.shared
 
     var body: some View {
+        // 개발판이면 판과 빌드 시각, 어느 판이든 옛 코드가 돌거나 하나 더 떠 있으면 경고 (BuildInfo)
+        let warnings = BuildInfo.warnings
+        if BuildInfo.isDevelopment || !warnings.isEmpty {
+            if BuildInfo.isDevelopment { Text("🛠 \(BuildInfo.summary)") }
+            ForEach(warnings, id: \.self) { Text("⚠️ \($0)") }
+            Divider()
+        }
         // 불러오기가 끝난 뒤 늦게 뜰 창을 지켜보는 중이면 맨 위에 한 줄 (목록은 하위 메뉴)
         if let deadline = state.lateDeadline, !state.lateWatching.isEmpty {
             Menu("⏳ 늦게 뜰 창 \(state.lateWatching.count)개 기다리는 중 · \(deadline.clockStamp)까지") {
