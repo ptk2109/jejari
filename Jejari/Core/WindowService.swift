@@ -158,6 +158,8 @@ enum WindowService {
             let bundleId = app.bundleIdentifier ?? ""
             apps.append(SavedApp(bundleId: bundleId, name: app.localizedName ?? bundleId, path: app.bundleURL?.path ?? "",
                                  pid: app.processIdentifier, launchedAt: startTime(of: app.processIdentifier)))
+            // VS Code: 제목의 폴더 이름을 VS Code가 남긴 폴더 목록에서 경로로 바꾼다. 같은 이름이 둘 이상이면 비워 둔다
+            let folders = VSCodeService.isVSCode(bundleId) ? VSCodeService.folderIndex(bundleId: bundleId) : nil
             for window in scan(pid: app.processIdentifier).windows {
                 guard let location = SpaceService.location(of: window.windowID, in: layout),
                       let display = layout.first(where: { $0.displayUuid == location.display }) else { continue }
@@ -170,7 +172,8 @@ enum WindowService {
                     urls: bundleId == BrowserService.chrome ? BrowserService.urls(for: window.frame, document: window.document, in: chromeTabs) : nil,
                     stackOrder: stack[window.windowID],
                     excluded: uncheckedByDefault.contains(bundleId) ? true : nil,
-                    windowID: window.windowID))
+                    windowID: window.windowID,
+                    folder: folders.flatMap { if case .found(let path) = $0.lookup(title: window.title) { path } else { nil } }))
             }
         }
         return Snapshot(

@@ -10,9 +10,13 @@ protocol WindowClues {
     var frame: CGRect { get }
     /// 브라우저 창의 탭 주소 목록 (읽었으면). 없으면 빈 목록
     var tabList: [String] { get }
+    /// VS Code 창의 폴더 경로 (저장한 창만 안다). 모르면 nil이고 제목에서 폴더 이름을 찾는다
+    var folder: String? { get }
 }
 
-extension LiveWindow: WindowClues {}
+extension LiveWindow: WindowClues {
+    var folder: String? { nil }
+}
 extension SavedWindow: WindowClues {
     var tabList: [String] { urls ?? [] }
 }
@@ -34,6 +38,19 @@ enum WindowMatcher {
         // 지금 창의 탭 목록을 못 읽었으면 보고 있는 탭(AXDocument)의 사이트로.
         // 저장한 뒤 보던 탭에서 다른 사이트로 가도 다른 탭이 겹치면 같은 창으로 본다 (같은 창을 하나 더 열지 않게).
         // URL이 없는 창(프로필 선택 창, 빈 창)은 저장된 브라우저 창과 짝짓지 않는다
+        // VS Code 폴더 창: 지금 창의 제목에 저장한 폴더 이름 칸이 있으면 같은 창. 없으면 다른 창(다른 폴더, 폴더 없는 창).
+        // 다시 연 폴더 창은 제목 앞에 파일 칸이 붙기 쉬워("CI3 — PHP" → "a.php — CI3 — PHP") 제목 전체보다 폴더 칸이 굳은 단서다.
+        // 폴더가 같으면 보던 파일이 달라도 같은 창이라 아래 문서 규칙으로 가르지 않는다
+        var sameFolder = false
+        if VSCodeService.isVSCode(saved.bundleId), let folder = saved.folder {
+            if let liveFolder = live.folder {
+                guard liveFolder == folder else { return nil }
+            } else {
+                guard VSCodeService.titleSegments(live.title).contains((folder as NSString).lastPathComponent) else { return nil }
+            }
+            score += 80
+            sameFolder = true
+        }
         let urls = saved.tabURLs
         if !urls.isEmpty {
             let hosts = Set(urls.compactMap { URL(string: $0)?.host })
@@ -54,7 +71,7 @@ enum WindowMatcher {
         } else if !saved.document.isEmpty && !live.document.isEmpty {
             if saved.document == live.document {
                 score += 100
-            } else if saved.document.hasPrefix("file:") || live.document.hasPrefix("file:") {
+            } else if !sameFolder && (saved.document.hasPrefix("file:") || live.document.hasPrefix("file:")) {
                 return nil
             } else if let host = URL(string: saved.document)?.host, host == URL(string: live.document)?.host {
                 score += 50  // 웹 주소는 페이지가 바뀌므로 사이트만 비교

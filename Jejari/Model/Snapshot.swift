@@ -129,6 +129,8 @@ struct SavedWindow: Codable {
     var excluded: Bool? = nil
     /// 저장할 때의 창 번호. 앱을 끄기 전까지 바뀌지 않는다 (SavedApp의 프로세스와 같이 씀). 예전 파일은 nil
     var windowID: CGWindowID? = nil
+    /// VS Code 창이 연 폴더 경로. 불러올 때 이 폴더로 창을 다시 연다. 다른 앱, 폴더를 가를 수 없던 창, 예전 파일은 nil
+    var folder: String? = nil
 
     var isIncluded: Bool {
         get { excluded != true }
