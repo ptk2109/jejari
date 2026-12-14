@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-14
+
 ### 추가
 
 - VS Code 창을 저장할 때 연 폴더를 기억해, 불러올 때 그 폴더로 창을 다시 연다. 전에는 파일들이 폴더 없는 창 하나에 모여 열렸다
@@ -136,7 +138,8 @@
 - URL 명령(`jejari://save`, `restore`, `verify`, `undo`, `collapse`, `wipe`, `status`)과 결과 파일
 - 불러오기 기록(직전 상태, 결과, 불러온 뒤 상태) 최근 20개
 
-[Unreleased]: https://github.com/ptk2109/jejari/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/ptk2109/jejari/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/ptk2109/jejari/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/ptk2109/jejari/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/ptk2109/jejari/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/ptk2109/jejari/compare/v0.5.1...v0.5.2

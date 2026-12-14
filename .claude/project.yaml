@@ -1,6 +1,6 @@
 # 프로젝트 manifest. 목록·주소·type·stage는 lab 루트의 lab.yaml이 정본이다
 release: tag   # 착지 뒤 태그 + 배포판(GitHub Release, Sparkle 피드)
-version: 0.7.0
+version: 0.8.0
 stack: [swift, swiftui, appkit]
 platform: macos-15+
 requires:
