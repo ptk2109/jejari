@@ -529,7 +529,10 @@ final class Restorer: @unchecked Sendable {
             report.problems.append("\(appName(bundleId)): 입력을 기다리는 창 \(blockers.joined(separator: ", "))")
             if !dryRun { WindowService.running(bundleId).first?.activate() }
         }
-        for bundleId in state.unresponsive { report.problems.append("\(appName(bundleId)): 응답 없음") }
+        // 창을 다 놓은 앱은 마지막 훑기에서 잠깐 응답이 없었어도 알리지 않는다 (창을 여러 개 한꺼번에 열 때 생긴다)
+        for bundleId in state.unresponsive where pending.contains(where: { windows[$0].bundleId == bundleId }) {
+            report.problems.append("\(appName(bundleId)): 응답 없음")
+        }
         for i in pending {
             let w = windows[i]
             let running = !WindowService.running(w.bundleId).isEmpty
