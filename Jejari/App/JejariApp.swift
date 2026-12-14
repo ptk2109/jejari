@@ -59,8 +59,12 @@ private struct MenuBarIcon: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Image(systemName: state.busy ? "arrow.triangle.2.circlepath" : (state.needsAttention ? "exclamationmark.triangle" : "rectangle.3.group"))
-            .onAppear { state.openWindowAction = openWindow }
+        // 개발판은 아이콘 옆에 "개발"을 붙여 배포판과 구분한다 (BuildInfo)
+        HStack(spacing: 2) {
+            Image(systemName: state.busy ? "arrow.triangle.2.circlepath" : (state.needsAttention ? "exclamationmark.triangle" : "rectangle.3.group"))
+            if BuildInfo.isDevelopment { Text("개발") }
+        }
+        .onAppear { state.openWindowAction = openWindow }
     }
 }
 
